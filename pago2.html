@@ -8,7 +8,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+<script>
+  (function() {
+    // Reemplaza por tu Public Key real de EmailJS
+    emailjs.init("7Sq4V9Ff0RD9WKHzR");
+  })();
+</script>
+
     <style>
         * {
             margin: 0;
@@ -730,16 +737,105 @@
             }
         }
 
-        function procesarPagoFinal(e, metodo) {
-            e.preventDefault();
-            const datosAlumno = JSON.parse(localStorage.getItem('atisj_datos_alumno')) || {};
+        async function procesarPagoFinal(e, metodo) {
+    e.preventDefault();
+    
+    // 1. Obtener y validar datos del estudiante desde localStorage
+    const datosAlumnoRaw = localStorage.getItem('atisj_datos_alumno');
+    const datosAlumno = datosAlumnoRaw ? JSON.parse(datosAlumnoRaw) : {};
+    const carrito = JSON.parse(localStorage.getItem('atisj_carrito')) || [];
 
-            alert(`¡Pago realizado exitosamente vía ${metodo}!\n\nMonto: S/ ${montoGlobalTotal.toFixed(2)}\nGracias ${datosAlumno.nombres || 'Alumno'}, se enviaron tus accesos al correo: ${datosAlumno.correo || ''}`);
+    // Validar existencia de correo para evitar fallos de lectura
+    const correoAlumno = (datosAlumno.correo || datosAlumno.email || '').toLowerCase().trim();
+    if (!correoAlumno) {
+        alert('No se encontraron los datos del estudiante o el correo está vacío. Por favor vuelve al paso 1.');
+        return;
+    }
 
-            localStorage.removeItem('atisj_carrito');
-            localStorage.removeItem('atisj_datos_alumno');
-            window.location.href = 'index.html';
-        }
+    // Referencia a los botones del modal
+    const btnTarjeta = document.getElementById('btnPagarTarjeta');
+    const btnYape = document.getElementById('btnPagarYape');
+    
+    // Estado visual de carga
+    if (metodo === 'Tarjeta') {
+        btnTarjeta.disabled = true;
+        btnTarjeta.textContent = "Procesando pago y enviando correo...";
+    } else {
+        btnYape.disabled = true;
+        btnYape.textContent = "Procesando pago y enviando correo...";
+    }
+
+    // 2. Formatear la lista de cursos
+    const listaCursosTexto = carrito.length > 0
+        ? carrito.map(item => `- ${item.titulo} (S/ ${Number(item.precio).toFixed(2)})`).join('\n')
+        : '- Curso de Programación Web';
+
+    // 3. Generar credenciales temporales
+    const passwordTemporal = 'Atisj-' + Math.floor(1000 + Math.random() * 9000);
+    const idTransaccion = 'TXN-' + Math.floor(100000 + Math.random() * 900000);
+
+    const nombreCompleto = `${datosAlumno.nombres || ''} ${datosAlumno.paterno || ''}`.trim() || 'Alumno ATIS-J';
+
+    // 4. GUARDAR NUEVO USUARIO EN LOCALSTORAGE (Lectura y Escritura Segura)
+    const nuevoUsuario = {
+        correo: correoAlumno,
+        password: passwordTemporal,
+        nombre: nombreCompleto,
+        cursosComprados: carrito
+    };
+
+    let usuariosRegistrados = [];
+    try {
+        usuariosRegistrados = JSON.parse(localStorage.getItem('atisj_usuarios_registrados')) || [];
+    } catch (err) {
+        usuariosRegistrados = [];
+    }
+
+    // Actualizar usuario si ya existía o agregar uno nuevo
+    const indiceExistente = usuariosRegistrados.findIndex(u => u.correo === correoAlumno);
+    if (indiceExistente !== -1) {
+        usuariosRegistrados[indiceExistente].password = passwordTemporal;
+        usuariosRegistrados[indiceExistente].cursosComprados = carrito;
+    } else {
+        usuariosRegistrados.push(nuevoUsuario);
+    }
+
+    localStorage.setItem('atisj_usuarios_registrados', JSON.stringify(usuariosRegistrados));
+
+    // 5. Parámetros para EmailJS
+    const templateParams = {
+        to_name: nombreCompleto,
+        to_email: correoAlumno,
+        monto: montoGlobalTotal.toFixed(2),
+        metodo_pago: metodo,
+        cursos_lista: listaCursosTexto,
+        password_temporal: passwordTemporal,
+        id_transaccion: idTransaccion
+    };
+
+    try {
+        // Enviar correo con EmailJS
+        await emailjs.send('service_44y5dys', 'template_p8m5i7n', templateParams);
+
+        alert(`¡Pago realizado exitosamente vía ${metodo}!\n\nMonto: S/ ${montoGlobalTotal.toFixed(2)}\n\nSe enviaron las credenciales de acceso al correo:\n${correoAlumno}`);
+
+        // Limpiar carrito y datos de registro previo
+        localStorage.removeItem('atisj_carrito');
+        localStorage.removeItem('atisj_datos_alumno');
+        
+        // Redirigir a la pantalla de login para que pruebe su credencial
+        window.location.href = 'iniciar.html';
+
+    } catch (error) {
+        console.error('Error al enviar el correo con EmailJS:', error);
+        alert('El pago y usuario se registraron en la web, pero ocurrió un detalle al despachar el correo. Revisa la consola.');
+    } finally {
+        btnTarjeta.disabled = false;
+        btnYape.disabled = false;
+        btnTarjeta.textContent = `Pagar S/ ${montoGlobalTotal.toFixed(2)}`;
+        btnYape.textContent = `Yapear S/ ${montoGlobalTotal.toFixed(2)}`;
+    }
+}
     </script>
 </body>
 </html>
