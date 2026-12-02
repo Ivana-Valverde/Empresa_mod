@@ -5,6 +5,7 @@
 let courses = {};                   // { slug: {...curso} }
 let completedModules = new Set();   // ids de módulos completados
 let currentUser = null;
+let studentProfile = { nombre: "", email: "" };
 let currentCourseId = null;
 let currentModuleIndex = 0;
 
@@ -18,7 +19,7 @@ const mallaLocal = {
         title: "HTML y CSS",
         category: "DISEÑO WEB",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-HTML-CSS" },
         modules: [
             { id: 101, orden: 1, titulo: "Introducción a HTML", descripcion: "Fundamentos de estructura web.", video_url: "img/jersonvideo.mp4", es_local: true },
             { id: 102, orden: 2, titulo: "Textos, títulos y enlaces", descripcion: "Etiquetas de texto y navegación.", video_url: "img/jersonvideo2.mp4", es_local: true },
@@ -34,7 +35,7 @@ const mallaLocal = {
         title: "Diseño gráfico desde 0",
         category: "PROGRAMACIÓN",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-DISENO-0" },
         modules: [
             { id: 201, orden: 1, titulo: "Introducción al diseño gráfico", descripcion: "Conceptos iniciales.", video_url: "img/thifanyvideo.mp4", es_local: true },
             { id: 202, orden: 2, titulo: "Color y teoría del color", descripcion: "Paletas y psicología del color.", video_url: "img/thifanyvideo2.mp4", es_local: true },
@@ -50,7 +51,7 @@ const mallaLocal = {
         title: "Animación desde 0",
         category: "ANIMACIÓN",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-ANIM-0" },
         modules: [
             { id: 301, orden: 1, titulo: "Introducción a la animación y sus conceptos básicos", descripcion: "Principios básicos.", video_url: "img/angelavideo1.mp4", es_local: true },
             { id: 302, orden: 2, titulo: "Tiempo, velocidad y movimiento", descripcion: "Fotogramas y ritmo.", video_url: "img/angelavideo2.mp4", es_local: true },
@@ -66,7 +67,7 @@ const mallaLocal = {
         title: "Redes desde 0",
         category: "REDES",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-REDES-0" },
         modules: [
             { id: 401, orden: 1, titulo: "Introducción a las redes y conceptos básicos", descripcion: "Cómo viajan los datos.", video_url: "img/ivanavideo.mp4", es_local: true },
             { id: 402, orden: 2, titulo: "Tipos de redes: LAN, WAN e Internet", descripcion: "Alcance y topologías.", video_url: "img/ivanavideo2.mp4", es_local: true },
@@ -96,14 +97,77 @@ function courseProgress(course) {
     return Math.round((done / course.modules.length) * 100);
 }
 
-// ---------- Carga de datos ----------
+// ---------- Carga de datos desde Supabase + mallaLocal ----------
+async function loadStudentProfile() {
+    if (!currentUser) return;
+
+    const { data, error } = await db
+        .from("profiles")
+        .select("nombre, email")
+        .eq("id", currentUser.id)
+        .single();
+
+    if (!error && data) {
+        studentProfile = {
+            nombre: data.nombre || currentUser.user_metadata?.nombre || "Alumno",
+            email: data.email || currentUser.email || ""
+        };
+    } else {
+        studentProfile = {
+            nombre: currentUser.user_metadata?.nombre || "Alumno",
+            email: currentUser.email || ""
+        };
+    }
+}
+
+async function syncEnrollmentsFromSupabase() {
+    if (!currentUser) return;
+
+    // Trae inscripciones del usuario y el slug/título/precio del curso si existe en Supabase
+    const { data: enrollments, error } = await db
+        .from("enrollments")
+        .select("id, course_id, estado_pago, created_at, pagado_en, courses(slug, titulo, precio)")
+        .eq("user_id", currentUser.id);
+
+    if (error || !Array.isArray(enrollments)) return;
+
+    enrollments.forEach((enr) => {
+        const slug = enr.courses?.slug;
+        const target = slug ? courses[slug] : null;
+        if (!target) return;
+
+        const isPaid = ["paid", "pagado", "completed", "aprobado"].includes(
+            String(enr.estado_pago || "").toLowerCase()
+        );
+
+        const rawDate = enr.pagado_en || enr.created_at;
+        const formattedDate = rawDate
+            ? new Date(rawDate).toLocaleDateString("es-PE")
+            : target.payment.date;
+
+        const priceText = enr.courses?.precio != null
+            ? `S/.${enr.courses.precio} PEN`
+            : target.payment.price;
+
+        target.payment = {
+            status: isPaid ? "paid" : "pending",
+            price: priceText,
+            date: isPaid ? formattedDate : "Pendiente",
+            receiptCode: `COMP-${String(enr.id).slice(0, 8).toUpperCase()}`
+        };
+    });
+}
+
 async function loadData() {
     const { data: { session } } = await db.auth.getSession();
     if (!session) return false;
     currentUser = session.user;
 
-    // Carga directa de tu malla local
-    courses = mallaLocal;
+    // Clona la malla local para no mutar la constante original
+    courses = JSON.parse(JSON.stringify(mallaLocal));
+
+    await loadStudentProfile();
+    await syncEnrollmentsFromSupabase();
 
     // Recupera el progreso guardado en el navegador del alumno
     const savedProg = JSON.parse(localStorage.getItem(`progress_${currentUser.id}`) || "[]");
@@ -168,7 +232,7 @@ function renderPayments() {
     const table = document.getElementById("payments-table");
     if (!table) return;
 
-    const rows = Object.values(courses).map(c => `
+    const rows = Object.entries(courses).map(([slug, c]) => `
         <div class="payment-row">
             <span class="payment-course">${c.title}</span>
             <span>${c.payment.price}</span>
@@ -177,7 +241,7 @@ function renderPayments() {
             </span>
             <span>${c.payment.date}</span>
             ${c.payment.status === 'paid'
-                ? `<a class="payment-action" href="#">Ver comprobante</a>`
+                ? `<button type="button" class="payment-action receipt-link-btn" onclick="openReceipt('${slug}')">Ver comprobante</button>`
                 : `<a class="payment-action" href="pagos.html">Completar pago</a>`}
         </div>
     `).join("");
@@ -188,6 +252,50 @@ function renderPayments() {
         </div>
         ${rows}
     `;
+}
+
+// ---------- Comprobante tipo PDF ----------
+function openReceipt(courseKey) {
+    const course = courses[courseKey] || Object.values(courses).find(c => c.slug === courseKey);
+    if (!course || course.payment.status !== "paid") return;
+
+    const modal = document.getElementById("receipt-modal");
+    if (!modal) {
+        alert(`Comprobante ${course.payment.receiptCode || course.title} — ${course.title} (${course.payment.price})`);
+        return;
+    }
+
+    const receiptNumber = course.payment.receiptCode || `COMP-${String(course.id || courseKey).toUpperCase()}`;
+    const paidDate = course.payment.date && course.payment.date !== "Pagado"
+        ? course.payment.date
+        : new Date().toLocaleDateString("es-PE");
+
+    const codeEl = document.getElementById("receipt-code");
+    const studentEl = document.getElementById("receipt-student");
+    const emailEl = document.getElementById("receipt-email");
+    const courseEl = document.getElementById("receipt-course");
+    const dateEl = document.getElementById("receipt-date");
+    const statusEl = document.getElementById("receipt-status");
+    const amountEl = document.getElementById("receipt-amount");
+
+    if (codeEl) codeEl.textContent = `N° ${receiptNumber}`;
+    if (studentEl) studentEl.textContent = studentProfile.nombre || "Alumno";
+    if (emailEl) emailEl.textContent = studentProfile.email || currentUser?.email || "—";
+    if (courseEl) courseEl.textContent = course.title;
+    if (dateEl) dateEl.textContent = paidDate;
+    if (statusEl) statusEl.textContent = "Pagado";
+    if (amountEl) amountEl.textContent = course.payment.price;
+
+    modal.style.display = "flex";
+}
+
+function closeReceipt() {
+    const modal = document.getElementById("receipt-modal");
+    if (modal) modal.style.display = "none";
+}
+
+function printReceiptPDF() {
+    window.print();
 }
 
 function updateProgressUI() {
@@ -407,6 +515,9 @@ window.nextModule = nextModule;
 window.switchTab = switchTab;
 window.saveLessonNotes = saveLessonNotes;
 window.downloadCertificate = downloadCertificate;
+window.openReceipt = openReceipt;
+window.closeReceipt = closeReceipt;
+window.printReceiptPDF = printReceiptPDF;
 
 // Inicio al cargar DOM
 document.addEventListener("DOMContentLoaded", async () => {

@@ -230,6 +230,56 @@
         </div>
     </footer>
 
+    <!-- Modal Comprobante de Pago -->
+<div id="receipt-modal" class="receipt-modal" style="display: none;">
+    <div class="receipt-modal-backdrop" onclick="closeReceipt()"></div>
+    <div class="receipt-modal-card" id="receipt-printable">
+        <div class="receipt-header">
+            <div>
+                <span class="receipt-badge">COMPROBANTE DE PAGO</span>
+                <h2>ATIS-J TECHNOLOGY</h2>
+                <p id="receipt-code">N° —</p>
+            </div>
+            <button type="button" class="receipt-close no-print" onclick="closeReceipt()">✕</button>
+        </div>
+
+        <div class="receipt-body">
+            <div class="receipt-row">
+                <span>Alumno:</span>
+                <strong id="receipt-student">—</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Correo:</span>
+                <strong id="receipt-email">—</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Curso:</span>
+                <strong id="receipt-course">—</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Fecha de pago:</span>
+                <strong id="receipt-date">—</strong>
+            </div>
+            <div class="receipt-row">
+                <span>Estado:</span>
+                <strong id="receipt-status">—</strong>
+            </div>
+            <div class="receipt-row receipt-total">
+                <span>Total pagado:</span>
+                <strong id="receipt-amount">—</strong>
+            </div>
+        </div>
+
+        <div class="receipt-actions no-print">
+            <button type="button" class="btn-save-notes" onclick="printReceiptPDF()">
+                Guardar / Imprimir PDF
+            </button>
+            <button type="button" class="btn-nav" onclick="closeReceipt()">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="java/supabase-client.js"></script>
     <script src="java/navbar.js"></script>
