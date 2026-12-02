@@ -8,14 +8,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
-<script>
-  (function() {
-    // Reemplaza por tu Public Key real de EmailJS
-    emailjs.init("7Sq4V9Ff0RD9WKHzR");
-  })();
-</script>
-
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+    <script>
+    emailjs.init("7Sq4V9Ff0RD9WKHzR");      
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="java/supabase-client.js"></script>
     <style>
         * {
             margin: 0;
@@ -653,189 +651,223 @@
     <script>
         let montoGlobalTotal = 0;
 
-        document.addEventListener('DOMContentLoaded', () => {
-            const datosAlumno = JSON.parse(localStorage.getItem('atisj_datos_alumno'));
-            
-            if (!datosAlumno) {
-                alert('No se encontraron tus datos. Por favor completa el formulario primero.');
-                window.location.href = 'pagos.html';
-                return;
-            }
-
-            document.getElementById('valNombre').textContent = datosAlumno.nombres || '';
-            document.getElementById('valPaterno').textContent = datosAlumno.paterno || '';
-            document.getElementById('valMaterno').textContent = datosAlumno.materno || '';
-            document.getElementById('valCelular').textContent = datosAlumno.celular || '';
-            document.getElementById('valDoc').textContent = `${(datosAlumno.tipoDoc || 'DOC').toUpperCase()}: ${datosAlumno.documento || ''}`;
-            document.getElementById('valCorreo').textContent = datosAlumno.correo || '';
-
-            document.getElementById('tarjetaNombre').value = datosAlumno.nombres || '';
-            document.getElementById('tarjetaApellido').value = datosAlumno.paterno || '';
-            document.getElementById('tarjetaEmail').value = datosAlumno.correo || '';
-            document.getElementById('yapeCelular').value = datosAlumno.celular || '';
-
-            cargarResumenPagos();
-        });
-
-        function cargarResumenPagos() {
-            const carrito = JSON.parse(localStorage.getItem('atisj_carrito')) || [];
-            const container = document.getElementById('cartItemsList');
-            const totalElement = document.getElementById('grandTotal');
-
-            if (carrito.length === 0) {
-                container.innerHTML = '<p style="color: #9ca3af; text-align: center;">El carrito está vacío.</p>';
-                totalElement.textContent = 'S/.0.00 PEN';
-                return;
-            }
-
-            montoGlobalTotal = 0;
-            container.innerHTML = carrito.map(item => {
-                const precio = Number(item.precio) || 0;
-                montoGlobalTotal += precio;
-                return `
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #161b22; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px;">
-                        <div>
-                            <div style="color: #ffffff; font-weight: 600; font-size: 0.95rem;">${item.titulo}</div>
-                            <div style="color: #38bdf8; font-weight: 700; font-size: 0.9rem;">S/.${precio.toFixed(2)} PEN</div>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-
-            const totalTexto = `S/.${montoGlobalTotal.toFixed(2)} PEN`;
-            totalElement.textContent = totalTexto;
-
-            document.getElementById('btnPagarTarjeta').textContent = `Pagar S/ ${montoGlobalTotal.toFixed(2)}`;
-            document.getElementById('btnPagarYape').textContent = `Yapear S/ ${montoGlobalTotal.toFixed(2)}`;
-        }
-
-        function mostrarModalPaso1() {
-            document.getElementById('vistaPaso1').style.display = 'block';
-            document.getElementById('vistaFormTarjeta').style.display = 'none';
-            document.getElementById('vistaFormYape').style.display = 'none';
-            document.getElementById('modalPagoOverlay').classList.add('mostrar');
-        }
-
-        function ocultarModalPago() {
-            document.getElementById('modalPagoOverlay').classList.remove('mostrar');
-        }
-
-        function marcarOpcion(elemento, idRadio) {
-            document.querySelectorAll('.opcion-pago-item').forEach(el => el.classList.remove('seleccionado'));
-            elemento.classList.add('seleccionado');
-            document.getElementById(idRadio).checked = true;
-        }
-
-        function irAPaso2() {
-            const esTarjeta = document.getElementById('radioTarjeta').checked;
-            document.getElementById('vistaPaso1').style.display = 'none';
-
-            if (esTarjeta) {
-                document.getElementById('vistaFormTarjeta').style.display = 'block';
-            } else {
-                document.getElementById('vistaFormYape').style.display = 'block';
-            }
-        }
-
-        async function procesarPagoFinal(e, metodo) {
-    e.preventDefault();
-    
-    // 1. Obtener y validar datos del estudiante desde localStorage
-    const datosAlumnoRaw = localStorage.getItem('atisj_datos_alumno');
-    const datosAlumno = datosAlumnoRaw ? JSON.parse(datosAlumnoRaw) : {};
-    const carrito = JSON.parse(localStorage.getItem('atisj_carrito')) || [];
-
-    // Validar existencia de correo para evitar fallos de lectura
-    const correoAlumno = (datosAlumno.correo || datosAlumno.email || '').toLowerCase().trim();
-    if (!correoAlumno) {
-        alert('No se encontraron los datos del estudiante o el correo está vacío. Por favor vuelve al paso 1.');
-        return;
-    }
-
-    // Referencia a los botones del modal
-    const btnTarjeta = document.getElementById('btnPagarTarjeta');
-    const btnYape = document.getElementById('btnPagarYape');
-    
-    // Estado visual de carga
-    if (metodo === 'Tarjeta') {
-        btnTarjeta.disabled = true;
-        btnTarjeta.textContent = "Procesando pago y enviando correo...";
-    } else {
-        btnYape.disabled = true;
-        btnYape.textContent = "Procesando pago y enviando correo...";
-    }
-
-    // 2. Formatear la lista de cursos
-    const listaCursosTexto = carrito.length > 0
-        ? carrito.map(item => `- ${item.titulo} (S/ ${Number(item.precio).toFixed(2)})`).join('\n')
-        : '- Curso de Programación Web';
-
-    // 3. Generar credenciales temporales
-    const passwordTemporal = 'Atisj-' + Math.floor(1000 + Math.random() * 9000);
-    const idTransaccion = 'TXN-' + Math.floor(100000 + Math.random() * 900000);
-
-    const nombreCompleto = `${datosAlumno.nombres || ''} ${datosAlumno.paterno || ''}`.trim() || 'Alumno ATIS-J';
-
-    // 4. GUARDAR NUEVO USUARIO EN LOCALSTORAGE (Lectura y Escritura Segura)
-    const nuevoUsuario = {
-        correo: correoAlumno,
-        password: passwordTemporal,
-        nombre: nombreCompleto,
-        cursosComprados: carrito
-    };
-
-    let usuariosRegistrados = [];
-    try {
-        usuariosRegistrados = JSON.parse(localStorage.getItem('atisj_usuarios_registrados')) || [];
-    } catch (err) {
-        usuariosRegistrados = [];
-    }
-
-    // Actualizar usuario si ya existía o agregar uno nuevo
-    const indiceExistente = usuariosRegistrados.findIndex(u => u.correo === correoAlumno);
-    if (indiceExistente !== -1) {
-        usuariosRegistrados[indiceExistente].password = passwordTemporal;
-        usuariosRegistrados[indiceExistente].cursosComprados = carrito;
-    } else {
-        usuariosRegistrados.push(nuevoUsuario);
-    }
-
-    localStorage.setItem('atisj_usuarios_registrados', JSON.stringify(usuariosRegistrados));
-
-    // 5. Parámetros para EmailJS
-    const templateParams = {
-        to_name: nombreCompleto,
-        to_email: correoAlumno,
-        monto: montoGlobalTotal.toFixed(2),
-        metodo_pago: metodo,
-        cursos_lista: listaCursosTexto,
-        password_temporal: passwordTemporal,
-        id_transaccion: idTransaccion
-    };
-
-    try {
-        // Enviar correo con EmailJS
-        await emailjs.send('service_44y5dys', 'template_p8m5i7n', templateParams);
-
-        alert(`¡Pago realizado exitosamente vía ${metodo}!\n\nMonto: S/ ${montoGlobalTotal.toFixed(2)}\n\nSe enviaron las credenciales de acceso al correo:\n${correoAlumno}`);
-
-        // Limpiar carrito y datos de registro previo
-        localStorage.removeItem('atisj_carrito');
-        localStorage.removeItem('atisj_datos_alumno');
+    document.addEventListener('DOMContentLoaded', () => {
+        const datosAlumno = JSON.parse(localStorage.getItem('atisj_datos_alumno'));
         
-        // Redirigir a la pantalla de login para que pruebe su credencial
-        window.location.href = 'iniciar.html';
+        if (!datosAlumno) {
+            alert('No se encontraron tus datos. Por favor completa el formulario primero.');
+            window.location.href = 'pagos.html';
+            return;
+        }
 
-    } catch (error) {
-        console.error('Error al enviar el correo con EmailJS:', error);
-        alert('El pago y usuario se registraron en la web, pero ocurrió un detalle al despachar el correo. Revisa la consola.');
-    } finally {
-        btnTarjeta.disabled = false;
-        btnYape.disabled = false;
-        btnTarjeta.textContent = `Pagar S/ ${montoGlobalTotal.toFixed(2)}`;
-        btnYape.textContent = `Yapear S/ ${montoGlobalTotal.toFixed(2)}`;
+        document.getElementById('valNombre').textContent = datosAlumno.nombres || '';
+        document.getElementById('valPaterno').textContent = datosAlumno.paterno || '';
+        document.getElementById('valMaterno').textContent = datosAlumno.materno || '';
+        document.getElementById('valCelular').textContent = datosAlumno.celular || '';
+        document.getElementById('valDoc').textContent = `${(datosAlumno.tipoDoc || 'DOC').toUpperCase()}: ${datosAlumno.documento || ''}`;
+        document.getElementById('valCorreo').textContent = datosAlumno.correo || '';
+
+        document.getElementById('tarjetaNombre').value = datosAlumno.nombres || '';
+        document.getElementById('tarjetaApellido').value = datosAlumno.paterno || '';
+        document.getElementById('tarjetaEmail').value = datosAlumno.correo || '';
+        document.getElementById('yapeCelular').value = datosAlumno.celular || '';
+
+        cargarResumenPagos();
+    });
+
+    function cargarResumenPagos() {
+        const carrito = JSON.parse(localStorage.getItem('atisj_carrito')) || [];
+        const container = document.getElementById('cartItemsList');
+        const totalElement = document.getElementById('grandTotal');
+
+        if (carrito.length === 0) {
+            container.innerHTML = '<p style="color: #9ca3af; text-align: center;">El carrito está vacío.</p>';
+            totalElement.textContent = 'S/.0.00 PEN';
+            return;
+        }
+
+        montoGlobalTotal = 0;
+        container.innerHTML = carrito.map(item => {
+            const precio = Number(item.precio) || 0;
+            montoGlobalTotal += precio;
+            return `
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #161b22; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px;">
+                    <div>
+                        <div style="color: #ffffff; font-weight: 600; font-size: 0.95rem;">${item.titulo}</div>
+                        <div style="color: #38bdf8; font-weight: 700; font-size: 0.9rem;">S/.${precio.toFixed(2)} PEN</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        totalElement.textContent = `S/.${montoGlobalTotal.toFixed(2)} PEN`;
+        document.getElementById('btnPagarTarjeta').textContent = `Pagar S/ ${montoGlobalTotal.toFixed(2)}`;
+        document.getElementById('btnPagarYape').textContent = `Yapear S/ ${montoGlobalTotal.toFixed(2)}`;
     }
-}
+
+    function mostrarModalPaso1() {
+        document.getElementById('vistaPaso1').style.display = 'block';
+        document.getElementById('vistaFormTarjeta').style.display = 'none';
+        document.getElementById('vistaFormYape').style.display = 'none';
+        document.getElementById('modalPagoOverlay').classList.add('mostrar');
+    }
+
+    function ocultarModalPago() {
+        document.getElementById('modalPagoOverlay').classList.remove('mostrar');
+    }
+
+    function marcarOpcion(elemento, idRadio) {
+        document.querySelectorAll('.opcion-pago-item').forEach(el => el.classList.remove('seleccionado'));
+        elemento.classList.add('seleccionado');
+        document.getElementById(idRadio).checked = true;
+    }
+
+    function irAPaso2() {
+        const esTarjeta = document.getElementById('radioTarjeta').checked;
+        document.getElementById('vistaPaso1').style.display = 'none';
+
+        if (esTarjeta) {
+            document.getElementById('vistaFormTarjeta').style.display = 'block';
+        } else {
+            document.getElementById('vistaFormYape').style.display = 'block';
+        }
+    }
+
+    async function procesarPagoFinal(e, metodo) {
+        e.preventDefault();
+
+        const datosAlumno = JSON.parse(localStorage.getItem('atisj_datos_alumno')) || {};
+        const carrito = JSON.parse(localStorage.getItem('atisj_carrito')) || [];
+
+        const correoTarjeta = document.getElementById('tarjetaEmail')?.value.trim();
+        const correoDestino = (metodo === 'Tarjeta' && correoTarjeta)
+            ? correoTarjeta
+            : (datosAlumno.correo || '').trim();
+
+        if (!correoDestino) {
+            alert('Por favor ingresa un correo electrónico válido.');
+            return;
+        }
+
+        const nombreCompleto = [datosAlumno.nombres, datosAlumno.paterno, datosAlumno.materno]
+            .filter(Boolean)
+            .join(' ') || 'Alumno';
+
+        const cursosTexto = carrito
+            .map(c => `${c.titulo} (S/.${Number(c.precio || 0).toFixed(2)})`)
+            .join(' | ') || 'Curso ATIS-J';
+
+        const passwordTemporal = `ATISJ-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+        const btnSubmit = e.target.querySelector('button[type="submit"]');
+        const textoOriginal = btnSubmit ? btnSubmit.textContent : '';
+        if (btnSubmit) {
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = 'Procesando y enviando accesos...';
+        }
+
+        const templateParams = {
+            to_name: nombreCompleto,
+            to_email: correoDestino,
+            metodo_pago: metodo,
+            cursos_lista: cursosTexto,
+            monto: montoGlobalTotal.toFixed(2),
+            usuario: correoDestino,
+            password_temporal: passwordTemporal
+        };
+
+        try {
+            // 1. Envío real con EmailJS
+            await emailjs.send("service_44y5dys", "template_p8m5i7n", templateParams);
+
+            // 2. Crea la cuenta en Supabase Auth y obtiene el user.id
+            const { data: signUpData, error: signUpError } = await db.auth.signUp({
+                email: correoDestino,
+                password: passwordTemporal,
+                options: {
+                    data: {
+                        nombre_completo: nombreCompleto,
+                        celular: datosAlumno.celular || "",
+                        documento: datosAlumno.documento || ""
+                    }
+                }
+            });
+
+            if (signUpError) {
+                console.error("Error al crear usuario en Supabase Auth:", signUpError.message);
+            }
+
+            const nuevoUserId = signUpData?.user?.id;
+
+            // 3. Registra los cursos comprados en la tabla `enrollments` de Supabase
+            if (nuevoUserId && carrito.length > 0) {
+                const { data: dbCourses, error: coursesError } = await db
+                    .from("courses")
+                    .select("id, slug, titulo");
+
+                if (coursesError) {
+                    console.error("Error consultando cursos en Supabase:", coursesError.message);
+                } else if (dbCourses && dbCourses.length > 0) {
+                    const filasEnrollment = carrito
+                        .map(item => {
+                            const match = dbCourses.find(
+                                c =>
+                                    (item.slug && c.slug === item.slug) ||
+                                    (item.id && c.id === item.id) ||
+                                    (item.titulo && c.titulo.toLowerCase().trim() === item.titulo.toLowerCase().trim())
+                            );
+                            if (!match) {
+                                console.warn("No se encontró coincidencia en tabla courses para:", item);
+                                return null;
+                            }
+                            return {
+                                user_id: nuevoUserId,
+                                course_id: match.id,
+                                estado_pago: "pagado",
+                                pagado_en: new Date().toISOString()
+                            };
+                        })
+                        .filter(Boolean);
+
+                    if (filasEnrollment.length > 0) {
+                        const { error: enrollError } = await db
+                            .from("enrollments")
+                            .insert(filasEnrollment);
+
+                        if (enrollError) {
+                            console.error("Error al insertar en enrollments:", enrollError.message);
+                        }
+                    }
+                }
+            }
+
+            // 4. Cierra la sesión automática de signUp para que el alumno entre por iniciar.html
+            await db.auth.signOut();
+
+            // 5. Guarda respaldo local
+            const usuariosRegistrados = JSON.parse(localStorage.getItem('atisj_usuarios_registrados')) || [];
+            usuariosRegistrados.push({
+                nombre: nombreCompleto,
+                correo: correoDestino,
+                password: passwordTemporal,
+                cursos: carrito
+            });
+            localStorage.setItem('atisj_usuarios_registrados', JSON.stringify(usuariosRegistrados));
+
+            alert(`¡Pago realizado exitosamente vía ${metodo}!\n\nMonto: S/ ${montoGlobalTotal.toFixed(2)}\nGracias ${datosAlumno.nombres || 'Alumno'}, se enviaron tus accesos al correo: ${correoDestino}`);
+
+            localStorage.removeItem('atisj_carrito');
+            localStorage.removeItem('atisj_datos_alumno');
+            window.location.href = 'index.html';
+        } catch (error) {
+            console.error("Error en el proceso de pago:", error);
+            alert("Hubo un problema al procesar el pago o enviar las credenciales. Revisa la consola (F12) para ver el detalle.");
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+                btnSubmit.textContent = textoOriginal;
+            }
+        }
+    }
     </script>
 </body>
 </html>

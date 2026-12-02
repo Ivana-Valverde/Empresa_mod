@@ -1,14 +1,84 @@
 // ==========================================================
-// user.js — LMS Interactivo + Supabase + Global Functions
+// user.js — LMS Interactivo + Videos Locales + Global Functions
 // ==========================================================
 
-let courses = {};            // { slug: {...curso} }
+let courses = {};                   // { slug: {...curso} }
 let completedModules = new Set();   // ids de módulos completados
 let currentUser = null;
 let currentCourseId = null;
 let currentModuleIndex = 0;
 
-// Extractor seguro de ID de YouTube
+// ==========================================================
+// 1. AQUÍ PONES TUS CURSOS Y LA RUTA DE TUS VIDEOS LOCALES
+// ==========================================================
+const mallaLocal = {
+    "html-y-css": {
+        id: 1,
+        slug: "html-y-css",
+        title: "HTML y CSS",
+        category: "DISEÑO WEB",
+        fillClass: "",
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        modules: [
+            { id: 101, orden: 1, titulo: "Introducción a HTML", descripcion: "Fundamentos de estructura web.", video_url: "img/jersonvideo.mp4", es_local: true },
+            { id: 102, orden: 2, titulo: "Textos, títulos y enlaces", descripcion: "Etiquetas de texto y navegación.", video_url: "img/jersonvideo2.mp4", es_local: true },
+            { id: 103, orden: 3, titulo: "Imágenes y listas", descripcion: "Multimedia y listas ordenadas.", video_url: "img/jersonvideo3.mp4", es_local: true },
+            { id: 104, orden: 4, titulo: "Introducción a CSS", descripcion: "Estilos básicos y selectores.", video_url: "videos/html-4.mp4", es_local: true },
+            { id: 105, orden: 5, titulo: "Diseño con CSS", descripcion: "Cajas, colores y posicionamiento.", video_url: "videos/html-5.mp4", es_local: true },
+            { id: 106, orden: 6, titulo: "Creación de una página completa", descripcion: "Proyecto práctico final.", video_url: "videos/html-6.mp4", es_local: true }
+        ]
+    },
+    "diseno-grafico": {
+        id: 2,
+        slug: "diseno-grafico",
+        title: "Diseño gráfico desde 0",
+        category: "PROGRAMACIÓN",
+        fillClass: "",
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        modules: [
+            { id: 201, orden: 1, titulo: "Introducción al diseño gráfico", descripcion: "Conceptos iniciales.", video_url: "img/thifanyvideo.mp4", es_local: true },
+            { id: 202, orden: 2, titulo: "Color y teoría del color", descripcion: "Paletas y psicología del color.", video_url: "img/thifanyvideo2.mp4", es_local: true },
+            { id: 203, orden: 3, titulo: "Tipografía", descripcion: "Jerarquía y elección de fuentes.", video_url: "videos/diseno-3.mp4", es_local: true },
+            { id: 204, orden: 4, titulo: "Composición y distribución", descripcion: "Equilibrio visual.", video_url: "videos/diseno-4.mp4", es_local: true },
+            { id: 205, orden: 5, titulo: "Creación de un diseño", descripcion: "Práctica guiada.", video_url: "videos/diseno-5.mp4", es_local: true },
+            { id: 206, orden: 6, titulo: "Proyecto final", descripcion: "Pieza gráfica completa.", video_url: "videos/diseno-6.mp4", es_local: true }
+        ]
+    },
+    "animacion": {
+        id: 3,
+        slug: "animacion",
+        title: "Animación desde 0",
+        category: "ANIMACIÓN",
+        fillClass: "",
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        modules: [
+            { id: 301, orden: 1, titulo: "Introducción a la animación y sus conceptos básicos", descripcion: "Principios básicos.", video_url: "img/angelavideo1.mp4", es_local: true },
+            { id: 302, orden: 2, titulo: "Tiempo, velocidad y movimiento", descripcion: "Fotogramas y ritmo.", video_url: "img/angelavideo2.mp4", es_local: true },
+            { id: 303, orden: 3, titulo: "Creación y movimiento de personajes", descripcion: "Articulación y poses.", video_url: "videos/animacion-3.mp4", es_local: true },
+            { id: 304, orden: 4, titulo: "Animación de objetos y elementos", descripcion: "Física y rebotes.", video_url: "videos/animacion-4.mp4", es_local: true },
+            { id: 305, orden: 5, titulo: "Creación de una pequeña escena animada", descripcion: "Integración de elementos.", video_url: "videos/animacion-5.mp4", es_local: true },
+            { id: 306, orden: 6, titulo: "Proyecto final: crear una animación completa", descripcion: "Entrega final.", video_url: "videos/animacion-6.mp4", es_local: true }
+        ]
+    },
+    "redes": {
+        id: 4,
+        slug: "redes",
+        title: "Redes desde 0",
+        category: "REDES",
+        fillClass: "",
+        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado" },
+        modules: [
+            { id: 401, orden: 1, titulo: "Introducción a las redes y conceptos básicos", descripcion: "Cómo viajan los datos.", video_url: "img/ivanavideo.mp4", es_local: true },
+            { id: 402, orden: 2, titulo: "Tipos de redes: LAN, WAN e Internet", descripcion: "Alcance y topologías.", video_url: "img/ivanavideo2.mp4", es_local: true },
+            { id: 403, orden: 3, titulo: "Dispositivos de red: router, switch y módem", descripcion: "Hardware esencial.", video_url: "videos/redes-3.mp4", es_local: true },
+            { id: 404, orden: 4, titulo: "Direcciones IP y conexión entre dispositivos", descripcion: "IPv4 y subredes.", video_url: "videos/redes-4.mp4", es_local: true },
+            { id: 405, orden: 5, titulo: "Seguridad básica en redes", descripcion: "Protección y contraseñas.", video_url: "videos/redes-5.mp4", es_local: true },
+            { id: 406, orden: 6, titulo: "Proyecto final: crear y configurar una red básica", descripcion: "Simulación completa.", video_url: "videos/redes-6.mp4", es_local: true }
+        ]
+    }
+};
+
+// Extractor seguro de ID de YouTube (por si agregas alguno después)
 function parseYouTubeId(input) {
     if (!input) return "";
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
@@ -20,79 +90,26 @@ function paymentLabel(status) {
     return status === "paid" ? "Pagado" : "Pago pendiente";
 }
 
-function formatDate(iso) {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("es-PE", {
-        day: "2-digit", month: "short", year: "numeric"
-    });
-}
-
 function courseProgress(course) {
     if (!course || !course.modules || !course.modules.length) return 0;
     const done = course.modules.filter(m => completedModules.has(m.id)).length;
     return Math.round((done / course.modules.length) * 100);
 }
 
-// ---------- Carga de datos desde Supabase ----------
+// ---------- Carga de datos ----------
 async function loadData() {
     const { data: { session } } = await db.auth.getSession();
     if (!session) return false;
     currentUser = session.user;
 
-    const { data: enrollments, error } = await db
-        .from("enrollments")
-        .select(`
-            estado_pago,
-            pagado_en,
-            courses (
-                id, slug, titulo, categoria, precio, fill_class,
-                modules (
-                    id, orden, titulo, descripcion, video_url, video_id, es_local,
-                    resources ( id, titulo, url )
-                )
-            )
-        `)
-        .eq("user_id", currentUser.id);
+    // Carga directa de tu malla local
+    courses = mallaLocal;
 
-    if (error) {
-        console.error(error);
-        alert("No se pudieron cargar tus cursos.");
-        return false;
-    }
+    // Recupera el progreso guardado en el navegador del alumno
+    const savedProg = JSON.parse(localStorage.getItem(`progress_${currentUser.id}`) || "[]");
+    completedModules = new Set(savedProg);
 
-    courses = {};
-    enrollments.forEach(e => {
-        const c = e.courses;
-        if (!c) return;
-        courses[c.slug] = {
-            id: c.id,
-            slug: c.slug,
-            title: c.titulo,
-            category: c.categoria,
-            fillClass: c.fill_class,
-            payment: {
-                status: e.estado_pago === "pagado" ? "paid" : "pending",
-                price: `S/.${Number(c.precio)} PEN`,
-                date: formatDate(e.pagado_en)
-            },
-            modules: (c.modules || []).sort((a, b) => a.orden - b.orden)
-        };
-    });
-
-    const { data: prog } = await db
-        .from("module_progress")
-        .select("module_id")
-        .eq("user_id", currentUser.id)
-        .eq("completado", true);
-
-    completedModules = new Set((prog || []).map(p => p.module_id));
-
-    const { count: certCount } = await db
-        .from("certificates")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", currentUser.id);
-
-    renderStats(certCount || 0);
+    renderStats(0);
     return true;
 }
 
@@ -262,7 +279,7 @@ function renderModule() {
     if (videoContainer) {
         if (mod.es_local) {
             videoContainer.innerHTML = `
-                <video controls autoplay key="${mod.id}" style="width: 100%; max-height: 480px; display: block;">
+                <video controls preload="metadata" controlsList="nodownload" key="${mod.id}" style="width: 100%; max-height: 480px; display: block; background: #000;">
                     <source src="${mod.video_url}" type="video/mp4">
                     Tu navegador no soporta el formato de video.
                 </video>`;
@@ -368,36 +385,21 @@ function downloadCertificate() {
     alert(`🎉 ¡Felicitaciones! Has completado el 100% de "${course.title}". Tu certificado de ATIS-J Technology está listo.`);
 }
 
-// Escuchador de Checkbox "Completada"
-document.addEventListener("change", async (e) => {
+// Escuchador de Checkbox "Completada" (guarda progreso en localStorage sin depender de Supabase)
+document.addEventListener("change", (e) => {
     if (e.target.id !== "module-complete" || !currentCourseId) return;
 
-    const checkbox = e.target;
     const mod = courses[currentCourseId].modules[currentModuleIndex];
-    const completado = checkbox.checked;
-
-    const { error } = await db.from("module_progress").upsert({
-        user_id: currentUser.id,
-        module_id: mod.id,
-        completado,
-        completed_at: completado ? new Date().toISOString() : null
-    });
-
-    if (error) {
-        console.error(error);
-        checkbox.checked = !completado;
-        alert("No se pudo guardar tu progreso.");
-        return;
-    }
-
-    if (completado) completedModules.add(mod.id);
+    if (e.target.checked) completedModules.add(mod.id);
     else completedModules.delete(mod.id);
+
+    localStorage.setItem(`progress_${currentUser.id}`, JSON.stringify([...completedModules]));
 
     updateProgressUI();
     renderModuleList();
 });
 
-// EXPOSICIÓN GLOBAL DE FUNCIONES PARA EL HTML (Evita que el onclick falle)
+// EXPOSICIÓN GLOBAL DE FUNCIONES PARA EL HTML
 window.openCourse = openCourse;
 window.selectModule = selectModule;
 window.prevModule = prevModule;
