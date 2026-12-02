@@ -19,7 +19,7 @@ const mallaLocal = {
         title: "HTML y CSS",
         category: "DISEÑO WEB",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-HTML-CSS" },
+        payment: { status: "paid", price: "S/.5 PEN", date: new Date().toLocaleDateString("es-PE"), receiptCode: "COMP-001-HTML" },
         modules: [
             { id: 101, orden: 1, titulo: "Introducción a HTML", descripcion: "Fundamentos de estructura web.", video_url: "img/jersonvideo.mp4", es_local: true },
             { id: 102, orden: 2, titulo: "Textos, títulos y enlaces", descripcion: "Etiquetas de texto y navegación.", video_url: "img/jersonvideo2.mp4", es_local: true },
@@ -35,7 +35,7 @@ const mallaLocal = {
         title: "Diseño gráfico desde 0",
         category: "PROGRAMACIÓN",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-DISENO-0" },
+        payment: { status: "paid", price: "S/.5 PEN", date: new Date().toLocaleDateString("es-PE"), receiptCode: "COMP-002-DIS" },
         modules: [
             { id: 201, orden: 1, titulo: "Introducción al diseño gráfico", descripcion: "Conceptos iniciales.", video_url: "img/thifanyvideo.mp4", es_local: true },
             { id: 202, orden: 2, titulo: "Color y teoría del color", descripcion: "Paletas y psicología del color.", video_url: "img/thifanyvideo2.mp4", es_local: true },
@@ -51,7 +51,7 @@ const mallaLocal = {
         title: "Animación desde 0",
         category: "ANIMACIÓN",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-ANIM-0" },
+        payment: { status: "paid", price: "S/.5 PEN", date: new Date().toLocaleDateString("es-PE"), receiptCode: "COMP-003-ANI" },
         modules: [
             { id: 301, orden: 1, titulo: "Introducción a la animación y sus conceptos básicos", descripcion: "Principios básicos.", video_url: "img/angelavideo1.mp4", es_local: true },
             { id: 302, orden: 2, titulo: "Tiempo, velocidad y movimiento", descripcion: "Fotogramas y ritmo.", video_url: "img/angelavideo2.mp4", es_local: true },
@@ -67,7 +67,7 @@ const mallaLocal = {
         title: "Redes desde 0",
         category: "REDES",
         fillClass: "",
-        payment: { status: "paid", price: "S/.5 PEN", date: "Pagado", receiptCode: "COMP-REDES-0" },
+        payment: { status: "paid", price: "S/.5 PEN", date: new Date().toLocaleDateString("es-PE"), receiptCode: "COMP-004-RED" },
         modules: [
             { id: 401, orden: 1, titulo: "Introducción a las redes y conceptos básicos", descripcion: "Cómo viajan los datos.", video_url: "img/ivanavideo.mp4", es_local: true },
             { id: 402, orden: 2, titulo: "Tipos de redes: LAN, WAN e Internet", descripcion: "Alcance y topologías.", video_url: "img/ivanavideo2.mp4", es_local: true },
@@ -79,7 +79,6 @@ const mallaLocal = {
     }
 };
 
-// Extractor seguro de ID de YouTube (por si agregas alguno después)
 function parseYouTubeId(input) {
     if (!input) return "";
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
@@ -97,65 +96,66 @@ function courseProgress(course) {
     return Math.round((done / course.modules.length) * 100);
 }
 
-// ---------- Carga de datos desde Supabase + mallaLocal ----------
 async function loadStudentProfile() {
     if (!currentUser) return;
+    try {
+        const { data, error } = await db
+            .from("profiles")
+            .select("nombre, email")
+            .eq("id", currentUser.id)
+            .maybeSingle();
 
-    const { data, error } = await db
-        .from("profiles")
-        .select("nombre, email")
-        .eq("id", currentUser.id)
-        .single();
+        if (!error && data) {
+            studentProfile = {
+                nombre: data.nombre || currentUser.user_metadata?.nombre || "Alumno",
+                email: data.email || currentUser.email || ""
+            };
+            return;
+        }
+    } catch (_) {}
 
-    if (!error && data) {
-        studentProfile = {
-            nombre: data.nombre || currentUser.user_metadata?.nombre || "Alumno",
-            email: data.email || currentUser.email || ""
-        };
-    } else {
-        studentProfile = {
-            nombre: currentUser.user_metadata?.nombre || "Alumno",
-            email: currentUser.email || ""
-        };
-    }
+    studentProfile = {
+        nombre: currentUser.user_metadata?.nombre || "Alumno",
+        email: currentUser.email || ""
+    };
 }
 
 async function syncEnrollmentsFromSupabase() {
     if (!currentUser) return;
+    try {
+        const { data: enrollments, error } = await db
+            .from("enrollments")
+            .select("id, course_id, estado_pago, created_at, pagado_en, courses(slug, titulo, precio)")
+            .eq("user_id", currentUser.id);
 
-    // Trae inscripciones del usuario y el slug/título/precio del curso si existe en Supabase
-    const { data: enrollments, error } = await db
-        .from("enrollments")
-        .select("id, course_id, estado_pago, created_at, pagado_en, courses(slug, titulo, precio)")
-        .eq("user_id", currentUser.id);
+        if (error || !Array.isArray(enrollments)) return;
 
-    if (error || !Array.isArray(enrollments)) return;
+        enrollments.forEach((enr) => {
+            const slug = enr.courses?.slug;
+            const target = slug ? courses[slug] : null;
+            if (!target) return;
 
-    enrollments.forEach((enr) => {
-        const slug = enr.courses?.slug;
-        const target = slug ? courses[slug] : null;
-        if (!target) return;
+            const isPaid = ["paid", "pagado", "completed", "aprobado"].includes(
+                String(enr.estado_pago || "").toLowerCase()
+            );
 
-        const isPaid = ["paid", "pagado", "completed", "aprobado"].includes(
-            String(enr.estado_pago || "").toLowerCase()
-        );
+            const rawDate = enr.pagado_en || enr.created_at;
+            const formattedDate = rawDate
+                ? new Date(rawDate).toLocaleDateString("es-PE")
+                : target.payment.date;
 
-        const rawDate = enr.pagado_en || enr.created_at;
-        const formattedDate = rawDate
-            ? new Date(rawDate).toLocaleDateString("es-PE")
-            : target.payment.date;
+            const priceText = enr.courses?.precio != null
+                ? `S/.${enr.courses.precio} PEN`
+                : target.payment.price;
 
-        const priceText = enr.courses?.precio != null
-            ? `S/.${enr.courses.precio} PEN`
-            : target.payment.price;
-
-        target.payment = {
-            status: isPaid ? "paid" : "pending",
-            price: priceText,
-            date: isPaid ? formattedDate : "Pendiente",
-            receiptCode: `COMP-${String(enr.id).slice(0, 8).toUpperCase()}`
-        };
-    });
+            target.payment = {
+                status: isPaid ? "paid" : "pending",
+                price: priceText,
+                date: isPaid ? formattedDate : "Pendiente",
+                receiptCode: `COMP-${String(enr.id).slice(0, 8).toUpperCase()}`
+            };
+        });
+    } catch (_) {}
 }
 
 async function loadData() {
@@ -163,13 +163,11 @@ async function loadData() {
     if (!session) return false;
     currentUser = session.user;
 
-    // Clona la malla local para no mutar la constante original
     courses = JSON.parse(JSON.stringify(mallaLocal));
 
     await loadStudentProfile();
     await syncEnrollmentsFromSupabase();
 
-    // Recupera el progreso guardado en el navegador del alumno
     const savedProg = JSON.parse(localStorage.getItem(`progress_${currentUser.id}`) || "[]");
     completedModules = new Set(savedProg);
 
@@ -241,7 +239,7 @@ function renderPayments() {
             </span>
             <span>${c.payment.date}</span>
             ${c.payment.status === 'paid'
-                ? `<button type="button" class="payment-action receipt-link-btn" onclick="openReceipt('${slug}')">Ver comprobante</button>`
+                ? `<button type="button" class="payment-action receipt-link-btn" data-receipt-slug="${slug}">Ver comprobante</button>`
                 : `<a class="payment-action" href="pagos.html">Completar pago</a>`}
         </div>
     `).join("");
@@ -254,44 +252,62 @@ function renderPayments() {
     `;
 }
 
+// Delegación segura del clic en "Ver comprobante"
+document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-receipt-slug]");
+    if (btn) {
+        e.preventDefault();
+        openReceipt(btn.getAttribute("data-receipt-slug"));
+    }
+});
+
 // ---------- Comprobante tipo PDF ----------
 function openReceipt(courseKey) {
+    // Asegura que courses exista aunque se llame antes de tiempo
+    if (!courses || !Object.keys(courses).length) {
+        courses = JSON.parse(JSON.stringify(mallaLocal));
+    }
+
     const course = courses[courseKey] || Object.values(courses).find(c => c.slug === courseKey);
-    if (!course || course.payment.status !== "paid") return;
+    if (!course) return;
 
     const modal = document.getElementById("receipt-modal");
     if (!modal) {
-        alert(`Comprobante ${course.payment.receiptCode || course.title} — ${course.title} (${course.payment.price})`);
+        alert(`Comprobante ${course.payment?.receiptCode || course.title} — ${course.title} (${course.payment?.price || "S/.5 PEN"})`);
         return;
     }
 
-    const receiptNumber = course.payment.receiptCode || `COMP-${String(course.id || courseKey).toUpperCase()}`;
-    const paidDate = course.payment.date && course.payment.date !== "Pagado"
+    const receiptNumber = course.payment?.receiptCode || `COMP-${String(course.id || courseKey).toUpperCase()}`;
+    const paidDate = course.payment?.date && course.payment.date !== "Pagado"
         ? course.payment.date
         : new Date().toLocaleDateString("es-PE");
 
-    const codeEl = document.getElementById("receipt-code");
-    const studentEl = document.getElementById("receipt-student");
-    const emailEl = document.getElementById("receipt-email");
-    const courseEl = document.getElementById("receipt-course");
-    const dateEl = document.getElementById("receipt-date");
-    const statusEl = document.getElementById("receipt-status");
-    const amountEl = document.getElementById("receipt-amount");
+    const domName = document.getElementById("user-fullname")?.textContent?.trim();
+    const domEmail = document.getElementById("user-email")?.textContent?.trim();
 
-    if (codeEl) codeEl.textContent = `N° ${receiptNumber}`;
-    if (studentEl) studentEl.textContent = studentProfile.nombre || "Alumno";
-    if (emailEl) emailEl.textContent = studentProfile.email || currentUser?.email || "—";
-    if (courseEl) courseEl.textContent = course.title;
-    if (dateEl) dateEl.textContent = paidDate;
-    if (statusEl) statusEl.textContent = "Pagado";
-    if (amountEl) amountEl.textContent = course.payment.price;
+    const finalName = (studentProfile.nombre && studentProfile.nombre !== "Alumno")
+        ? studentProfile.nombre
+        : (domName && domName !== "Cargando..." ? domName : (currentUser?.email || "Alumno"));
 
-    modal.style.display = "flex";
+    const finalEmail = studentProfile.email
+        || (domEmail && domEmail !== "..." ? domEmail : (currentUser?.email || "—"));
+
+    document.getElementById("receipt-code").textContent = `N° ${receiptNumber}`;
+    document.getElementById("receipt-student").textContent = finalName;
+    document.getElementById("receipt-email").textContent = finalEmail;
+    document.getElementById("receipt-course").textContent = course.title;
+    document.getElementById("receipt-date").textContent = paidDate;
+    document.getElementById("receipt-status").textContent = "Pagado";
+    document.getElementById("receipt-amount").textContent = course.payment?.price || "S/.5 PEN";
+
+    modal.style.setProperty("display", "flex", "important");
 }
 
 function closeReceipt() {
     const modal = document.getElementById("receipt-modal");
-    if (modal) modal.style.display = "none";
+    if (modal) {
+        modal.style.setProperty("display", "none", "important");
+    }
 }
 
 function printReceiptPDF() {
@@ -434,7 +450,6 @@ function renderModule() {
     if (btnNext) btnNext.disabled = currentModuleIndex === course.modules.length - 1;
 }
 
-// Navegación entre lecciones
 function nextModule() {
     const course = courses[currentCourseId];
     if (course && currentModuleIndex < course.modules.length - 1) {
@@ -448,7 +463,6 @@ function prevModule() {
     }
 }
 
-// Cambiar Pestañas
 function switchTab(tabId) {
     document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
     document.querySelectorAll(".tab-content").forEach(content => content.classList.remove("active"));
@@ -461,7 +475,6 @@ function switchTab(tabId) {
     if (activeBtn) activeBtn.classList.add("active");
 }
 
-// Bloc de Notas
 function saveLessonNotes() {
     const course = courses[currentCourseId];
     if (!course) return;
@@ -493,7 +506,6 @@ function downloadCertificate() {
     alert(`🎉 ¡Felicitaciones! Has completado el 100% de "${course.title}". Tu certificado de ATIS-J Technology está listo.`);
 }
 
-// Escuchador de Checkbox "Completada" (guarda progreso en localStorage sin depender de Supabase)
 document.addEventListener("change", (e) => {
     if (e.target.id !== "module-complete" || !currentCourseId) return;
 
@@ -507,7 +519,6 @@ document.addEventListener("change", (e) => {
     renderModuleList();
 });
 
-// EXPOSICIÓN GLOBAL DE FUNCIONES PARA EL HTML
 window.openCourse = openCourse;
 window.selectModule = selectModule;
 window.prevModule = prevModule;
@@ -519,7 +530,6 @@ window.openReceipt = openReceipt;
 window.closeReceipt = closeReceipt;
 window.printReceiptPDF = printReceiptPDF;
 
-// Inicio al cargar DOM
 document.addEventListener("DOMContentLoaded", async () => {
     const ok = await loadData();
     if (!ok) return;
